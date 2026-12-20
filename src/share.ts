@@ -11,6 +11,7 @@ import {
   type VetoId
 } from "./questions";
 import { TIER_META, type Assessment } from "./scoring";
+import QRCode from "qrcode";
 
 export const SHARE_VERSION = 1 as const;
 export const STORAGE_KEY = "leave-or-stay-scorecard:v1:state";
@@ -82,58 +83,6 @@ export function validatePayload(input: unknown): AppState | null {
   };
 }
 
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let index = 0; index < bytes.length; index += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunkSize));
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
-function base64UrlToBytes(value: string): Uint8Array {
-  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error("invalid-base64url");
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
-export function encodeState(state: AppState): string {
-  const json = JSON.stringify(toSharePayload(state));
-  return bytesToBase64Url(new TextEncoder().encode(json));
-}
-
-export function decodeState(encoded: string): AppState | null {
-  try {
-    const bytes = base64UrlToBytes(encoded);
-    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    return validatePayload(JSON.parse(json));
-  } catch {
-    return null;
-  }
-}
-
-export function buildShareUrl(state: AppState, baseHref = window.location.href): string {
-  const url = new URL(baseHref);
-  url.searchParams.set("d", encodeState(state));
-  url.hash = "";
-  return url.toString();
-}
-
-export type ShareReadResult =
-  | { kind: "none" }
-  | { kind: "valid"; state: AppState }
-  | { kind: "invalid" };
-
-export function readShareFromSearch(search = window.location.search): ShareReadResult {
-  const encoded = new URLSearchParams(search).get("d");
-  if (!encoded) return { kind: "none" };
-  const state = decodeState(encoded);
-  return state ? { kind: "valid", state } : { kind: "invalid" };
-}
-
 export function loadStoredState(): AppState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -160,38 +109,6 @@ export function clearStoredState(): void {
   }
 }
 
-export async function copyText(text: string): Promise<boolean> {
-  let legacyCopied = false;
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.left = "-9999px";
-    textarea.style.top = "0";
-    textarea.style.fontSize = "16px";
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
-    textarea.setSelectionRange(0, text.length);
-    legacyCopied = document.execCommand("copy");
-    textarea.remove();
-  } catch {
-    legacyCopied = false;
-  }
-
-  if (legacyCopied) return true;
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // 页面会同时展示可选中的完整链接，允许用户手动复制。
-  }
-  return false;
-}
-
 export function isWeChatBrowser(userAgent = navigator.userAgent): boolean {
   return /MicroMessenger/i.test(userAgent);
 }
@@ -206,6 +123,32 @@ export function getShareShortLabel(): string {
     return `${window.location.host}${pathname === "/" ? "" : pathname}`;
   }
   return "要不要离职 · 工作量化打分器";
+}
+
+export function getShareWebsiteUrl(): string {
+  const configured = import.meta.env.VITE_PUBLIC_SITE_URL?.trim();
+  if (configured) return configured.replace(/\/?$/, "/");
+  if (typeof window !== "undefined" && /^https?:$/.test(window.location.protocol)) {
+    const pathname = window.location.pathname
+      .replace(/\/index\.html$/i, "")
+      .replace(/\/?$/, "/");
+    return `${window.location.origin}${pathname}`;
+  }
+  return "https://beyonli.github.io/leave-or-stay-scorecard/";
+}
+
+export function getMiniProgramUrlLink(): string | null {
+  const configured = import.meta.env.VITE_MINIPROGRAM_URL_LINK?.trim();
+  if (!configured) return null;
+  return /^(https?:\/\/|weixin:\/\/)/i.test(configured) ? configured : null;
+}
+
+export function isMiniProgramQrConfigured(): boolean {
+  return getMiniProgramUrlLink() !== null;
+}
+
+export function getShareQrTarget(): string {
+  return getMiniProgramUrlLink() ?? getShareWebsiteUrl();
 }
 
 export function formatCardDate(date = new Date()): string {
@@ -238,10 +181,16 @@ function drawWrappedText(
   const characters = Array.from(text);
   const lines: string[] = [];
   let current = "";
+  const noLineStart = new Set(Array.from("，。；：！？、）》】"));
   for (const char of characters) {
     if (context.measureText(current + char).width > maxWidth && current) {
-      lines.push(current);
-      current = char;
+      if (noLineStart.has(char)) {
+        lines.push(current + char);
+        current = "";
+      } else {
+        lines.push(current);
+        current = char;
+      }
     } else {
       current += char;
     }
@@ -262,6 +211,7 @@ export interface ShareCardInput {
   assessment: Assessment;
   generatedAt?: Date;
   shortLabel?: string;
+  websiteUrl?: string;
 }
 
 function drawLegacyShareCard(canvas: HTMLCanvasElement, input: ShareCardInput): void {
@@ -525,7 +475,7 @@ export function dataUrlToBlob(dataUrl: string): Blob {
 }
 
 export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput): void {
-  const { state, assessment, generatedAt = new Date(), shortLabel = getShareShortLabel() } = input;
+  const { state, assessment, generatedAt = new Date(), websiteUrl = getShareWebsiteUrl() } = input;
   if (assessment.status !== "ready" || assessment.total === null || assessment.tier === null) {
     throw new Error("result-not-ready");
   }
@@ -539,6 +489,9 @@ export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput):
   const tier = TIER_META[assessment.tier];
   const sans = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
   const number = '"Bahnschrift", "DIN Alternate", "Arial Narrow", sans-serif';
+  const miniProgramLink = getMiniProgramUrlLink();
+  const qrTarget = miniProgramLink ?? websiteUrl;
+  const qr = QRCode.create(qrTarget, { errorCorrectionLevel: "M" });
 
   context.fillStyle = "#e5ecef";
   context.fillRect(0, 0, W, H);
@@ -688,6 +641,9 @@ export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput):
   // 风险与收尾
   const riskY = 1094;
   const riskH = state.vetoes.length === 0 ? 176 : state.vetoes.length <= 2 ? 220 : 248;
+  const qrSize = state.vetoes.length === 0 ? 128 : 146;
+  const qrX = 1008 - qrSize - 28;
+  const qrY = riskY + 28;
   if (state.vetoes.length > 0) {
     context.fillStyle = "#fff0ee";
     roundRectPath(context, 72, riskY, 936, riskH, 26);
@@ -713,9 +669,9 @@ export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput):
       context.arc(119, cursorY - 7, 4, 0, Math.PI * 2);
       context.fill();
       context.fillStyle = "#682f2b";
-      context.font = `650 20px ${sans}`;
-      cursorY = drawWrappedText(context, item.text, 138, cursorY, 820, 27, 1) + 10;
-      if (cursorY - linesBefore > 45) cursorY = linesBefore + 37;
+      context.font = `650 17px ${sans}`;
+      cursorY = drawWrappedText(context, item.text, 138, cursorY, qrX - 174, 22, 1) + 11;
+      if (cursorY - linesBefore > 35) cursorY = linesBefore + 33;
     }
   } else {
     context.fillStyle = "#dcece5";
@@ -731,11 +687,39 @@ export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput):
       "这是一份决策参考，不代表完美工作。请继续观察身心状态、劳动权益与真实获得感。",
       108,
       riskY + 96,
-      806,
+      qrX - 146,
       35,
       2
     );
   }
+
+  // 官网二维码：直接绘制模块，不请求外部图片。
+  context.save();
+  context.fillStyle = "#ffffff";
+  roundRectPath(context, qrX - 8, qrY - 8, qrSize + 16, qrSize + 16, 13);
+  context.fill();
+  const moduleCount = qr.modules.size;
+  const quietModules = 2;
+  const cell = qrSize / (moduleCount + quietModules * 2);
+  context.fillStyle = "#10242b";
+  for (let row = 0; row < moduleCount; row += 1) {
+    for (let column = 0; column < moduleCount; column += 1) {
+      if (qr.modules.get(row, column)) {
+        context.fillRect(
+          qrX + (column + quietModules) * cell,
+          qrY + (row + quietModules) * cell,
+          Math.ceil(cell),
+          Math.ceil(cell)
+        );
+      }
+    }
+  }
+  context.restore();
+  context.fillStyle = state.vetoes.length > 0 ? "#7e4641" : "#405d54";
+  context.font = `700 14px ${sans}`;
+  context.textAlign = "center";
+  context.fillText(miniProgramLink ? "扫码打开小程序" : "扫码查看网站", qrX + qrSize / 2, qrY + qrSize + 22);
+  context.textAlign = "left";
 
   context.strokeStyle = "#bccbd0";
   context.lineWidth = 1;
@@ -747,7 +731,7 @@ export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput):
   context.font = `650 18px ${sans}`;
   context.fillText(`生成日期 ${formatCardDate(generatedAt)}`, 72, 1388);
   context.textAlign = "right";
-  context.fillText(shortLabel, 1008, 1388);
+  context.fillText(`官网 ${websiteUrl.replace(/^https?:\/\//i, "").replace(/\/$/, "")}`, 1008, 1388);
   context.fillStyle = "#839196";
   context.font = `550 16px ${sans}`;
   context.textAlign = "left";
@@ -807,13 +791,3 @@ export async function shareImageFile(file: File, title: string, text: string): P
   }
 }
 
-export async function shareLinkNative(url: string, title: string, text: string): Promise<boolean> {
-  if (typeof navigator.share !== "function") return false;
-  try {
-    await navigator.share({ url, title, text });
-    return true;
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return false;
-    throw error;
-  }
-}

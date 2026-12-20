@@ -24,7 +24,6 @@ import { TIER_META, evaluateAssessment } from "./scoring";
 import {
   clearStoredState,
   loadStoredState,
-  readShareFromSearch,
   saveStoredState
 } from "./share";
 
@@ -36,29 +35,11 @@ interface BootState {
   state: AppState;
   route: AppRoute;
   notice: ToastState;
-  shared: boolean;
 }
 
 function bootstrap(): BootState {
-  const shared = readShareFromSearch();
   const stored = loadStoredState() ?? createInitialState();
-  if (shared.kind === "valid") {
-    return {
-      state: shared.state,
-      route: "result",
-      notice: { message: "已从分享链接还原完整评分结果。", tone: "success" },
-      shared: true
-    };
-  }
-  if (shared.kind === "invalid") {
-    return {
-      state: stored,
-      route: hashToRoute(window.location.hash),
-      notice: { message: "分享链接已损坏或版本不兼容，已保留当前浏览器中的数据。", tone: "error" },
-      shared: false
-    };
-  }
-  return { state: stored, route: hashToRoute(window.location.hash), notice: null, shared: false };
+  return { state: stored, route: hashToRoute(window.location.hash), notice: null };
 }
 
 export default function App() {
@@ -74,12 +55,6 @@ export default function App() {
   useEffect(() => {
     saveStoredState(state);
   }, [state]);
-
-  useEffect(() => {
-    if (boot.shared && !window.location.hash) {
-      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${routeToHash("result")}`);
-    }
-  }, [boot.shared]);
 
   useEffect(() => {
     const onHistory = () => {

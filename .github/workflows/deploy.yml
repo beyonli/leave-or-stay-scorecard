@@ -31,7 +31,8 @@ jobs:
       - run: pnpm run test
       - run: pnpm run build
         env:
-          VITE_SHARE_SHORT_URL: ${{ vars.VITE_SHARE_SHORT_URL }}
+          VITE_PUBLIC_SITE_URL: ${{ vars.VITE_PUBLIC_SITE_URL }}
+          VITE_MINIPROGRAM_URL_LINK: ${{ vars.VITE_MINIPROGRAM_URL_LINK }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

@@ -1,0 +1,16 @@
+{
+  "pages": [
+    "pages/home/home",
+    "pages/webview/webview"
+  ],
+  "window": {
+    "navigationBarTitleText": "要不要离职",
+    "navigationBarBackgroundColor": "#10242b",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#e5ecef",
+    "backgroundTextStyle": "light"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

@@ -9,6 +9,7 @@ import {
   calculateDimension,
   evaluateAssessment
 } from "../scoring";
+import { isMiniProgramQrConfigured } from "../share";
 import { ArrowIcon, CheckIcon, LockIcon } from "./Brand";
 
 interface Props {
@@ -44,6 +45,7 @@ export function HomePage({ hasProgress, completedCount, allComplete, onPrimary, 
   const demo = useMemo(() => evaluateAssessment(DEMO_STATE), []);
   const demoSalary = useMemo(() => calculateDimension("salary", DEMO_STATE.answers), []);
   const demoTier = demo.tier ? TIER_META[demo.tier] : null;
+  const miniProgramReady = isMiniProgramQrConfigured();
   const primaryLabel = hasProgress ? (allComplete ? "查看上次结果" : "继续上次评估") : "开始评估";
 
   return (
@@ -136,7 +138,7 @@ export function HomePage({ hasProgress, completedCount, allComplete, onPrimary, 
             <li><strong>读一读</strong><span>确认它评估什么，以及不会替你决定什么。</span></li>
             <li><strong>排重要性</strong><span>拖拽排序，并给 9 个维度设置 0–4 级权重。</span></li>
             <li><strong>填现状</strong><span>按最近半年的真实情况填写，分数与理由即时出现。</span></li>
-            <li><strong>看结果</strong><span>汇总分数、优先诊断、一票否决，并生成分享图片或链接。</span></li>
+            <li><strong>看结果</strong><span>汇总分数、优先诊断、一票否决，并生成带官网二维码的结果图片。</span></li>
           </ol>
         </div>
       </section>
@@ -235,11 +237,11 @@ export function HomePage({ hasProgress, completedCount, allComplete, onPrimary, 
       <section className="home-section home-share" aria-labelledby="share-home-title">
         <div className="home-section-inner share-preview-layout">
           <div className="share-preview-copy">
-            <h2 id="share-home-title">结果可以留在手机里，<br />也可以发给信任的人。</h2>
-            <p>图片适合发微信和朋友圈，链接则能让对方在自己的浏览器里打开完整报告、查看理由，甚至继续调整自己的权重。</p>
+            <h2 id="share-home-title">分享的是一张结果图，<br />不是你的填写页面。</h2>
+            <p>图片适合发微信和朋友圈，也只展示你愿意分享的结果摘要。对方不会看到你的作答页面，更不能直接打开你的完整结果。</p>
             <ul>
-              <li><CheckIcon /><span><b>分享图片</b>自动生成 1080×1440 长图，包含总分、结论、重点维度与风险。</span></li>
-              <li><CheckIcon /><span><b>分享链接</b>把权重、答案与风险项编码在链接中，不上传服务器。</span></li>
+              <li><CheckIcon /><span><b>只分享图片</b>自动生成 1080×1440 长图，包含你的总分、结论、重点维度与风险。</span></li>
+              <li><CheckIcon /><span><b>小程序入口</b>{miniProgramReady ? "图片加入官网地址和微信小程序 URL Link 二维码，微信扫码直接打开同名小程序。" : "图片加入官网地址和二维码；小程序发布并配置 URL Link 后，扫码会直接打开同名小程序。"}</span></li>
             </ul>
           </div>
           <div className="share-poster-mock" aria-label="分享图片示意">
@@ -252,6 +254,7 @@ export function HomePage({ hasProgress, completedCount, allComplete, onPrimary, 
                 <div key={item.id}><span>{item.name}</span><i><em style={{ width: `${item.score * 10}%` }} /></i><b>{item.score}/10</b></div>
               ))}
             </div>
+            <div className="poster-qr" aria-label="官网二维码示意"><i /><i /><i /><i /><span /></div>
             <p>要不要离职 · 工作量化打分器</p>
           </div>
         </div>
@@ -262,7 +265,7 @@ export function HomePage({ hasProgress, completedCount, allComplete, onPrimary, 
         <div className="home-final-inner">
           <div>
             <h2 id="final-title">先把事实摆齐，再决定要不要走。</h2>
-            <p>所有计算只在当前浏览器完成。进度保存在本机，分享图片也在本地生成；只有你主动复制或分享时，内容才会离开设备。</p>
+            <p>所有计算只在当前浏览器完成。进度保存在本机，分享图片也在本地生成；只有你主动保存或发送图片时，结果摘要才会离开设备。</p>
           </div>
           <div className="final-action">
             <button className="signal-button large light" type="button" onClick={onPrimary}>

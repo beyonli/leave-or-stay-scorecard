@@ -1,0 +1,20 @@
+{
+  "description": "要不要离职 · 工作量化打分器微信小程序接入工程",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "compileHotReLoad": true
+  },
+  "compileType": "miniprogram",
+  "libVersion": "3.6.6",
+  "appid": "touristappid",
+  "projectname": "要不要离职",
+  "miniprogramRoot": "./",
+  "condition": {}
+}

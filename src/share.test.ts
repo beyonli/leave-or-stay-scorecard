@@ -1,12 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInitialState, type AppState } from "./questions";
 import {
-  buildShareUrl,
   dataUrlToBlob,
-  decodeState,
-  encodeState,
   formatCardDate,
-  readShareFromSearch,
+  getMiniProgramUrlLink,
+  getShareQrTarget,
+  getShareWebsiteUrl,
+  isMiniProgramQrConfigured,
+  toSharePayload,
   validatePayload
 } from "./share";
 
@@ -21,31 +22,10 @@ function sampleState(): AppState {
   return state;
 }
 
-describe("分享载荷与 URL", () => {
-  it("完整状态可编码为 base64url 并无损还原", () => {
+describe("本地存储载荷校验", () => {
+  it("当前状态可序列化并完整还原", () => {
     const state = sampleState();
-    const encoded = encodeState(state);
-    expect(encoded).toMatch(/^[A-Za-z0-9_-]+$/);
-    expect(encoded).not.toMatch(/[+/=]/);
-    expect(decodeState(encoded)).toEqual(state);
-  });
-
-  it("buildShareUrl 使用 ?d= 且清除旧 hash", () => {
-    const url = new URL(buildShareUrl(sampleState(), "https://example.com/leave/?foo=1#old"));
-    expect(url.origin).toBe("https://example.com");
-    expect(url.pathname).toBe("/leave/");
-    expect(url.searchParams.get("foo")).toBe("1");
-    expect(url.searchParams.get("d")).toBeTruthy();
-    expect(url.hash).toBe("");
-    expect(decodeState(url.searchParams.get("d")!)).toEqual(sampleState());
-  });
-
-  it("readShareFromSearch 区分无参数、合法参数和损坏参数", () => {
-    expect(readShareFromSearch("")).toEqual({ kind: "none" });
-    const valid = readShareFromSearch(`?d=${encodeState(sampleState())}`);
-    expect(valid.kind).toBe("valid");
-    expect(readShareFromSearch("?d=not-valid!!")).toEqual({ kind: "invalid" });
-    expect(readShareFromSearch("?d=YWJj")).toEqual({ kind: "invalid" });
+    expect(validatePayload(toSharePayload(state))).toEqual(state);
   });
 
   it("拒绝版本不匹配、维度缺失、非法权重、非法答案、重复项和未知复选框", () => {
@@ -62,6 +42,10 @@ describe("分享载荷与 URL", () => {
     expect(validatePayload({ ...payload, vetoes: ["veto-1", "veto-1"] })).toBeNull();
     expect(validatePayload({ ...payload, vetoes: ["veto-9"] })).toBeNull();
   });
+});
+
+describe("结果图片辅助", () => {
+  afterEach(() => vi.unstubAllEnvs());
 
   it("生成日期固定为本地年月日文本", () => {
     expect(formatCardDate(new Date(2026, 11, 20, 15, 30))).toBe("2026.12.20");
@@ -74,5 +58,18 @@ describe("分享载荷与 URL", () => {
     expect(blob.type).toBe("image/png");
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
     expect(() => dataUrlToBlob("data:text/plain;base64,SGk=")).toThrow("invalid-png-data");
+  });
+
+  it("离线构建默认使用已部署的官网地址", () => {
+    expect(getShareWebsiteUrl()).toBe("https://beyonli.github.io/leave-or-stay-scorecard/");
+    expect(getShareQrTarget()).toBe("https://beyonli.github.io/leave-or-stay-scorecard/");
+    expect(isMiniProgramQrConfigured()).toBe(false);
+  });
+
+  it("配置小程序 URL Link 后二维码目标优先使用该链接", () => {
+    vi.stubEnv("VITE_MINIPROGRAM_URL_LINK", "https://wxaurl.cn/demo-link");
+    expect(getMiniProgramUrlLink()).toBe("https://wxaurl.cn/demo-link");
+    expect(getShareQrTarget()).toBe("https://wxaurl.cn/demo-link");
+    expect(isMiniProgramQrConfigured()).toBe(true);
   });
 });

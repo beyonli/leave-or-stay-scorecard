@@ -6,7 +6,7 @@ import {
   type VetoId
 } from "../questions";
 import { TIER_META, type Assessment } from "../scoring";
-import { ShareDialog, type ShareMode } from "./ShareDialog";
+import { ShareDialog } from "./ShareDialog";
 import { ArrowIcon, LockIcon } from "./Brand";
 
 interface Props {
@@ -21,7 +21,7 @@ interface Props {
 const BAR_COLORS = ["#ff603d", "#f28d64", "#f4b08f", "#2f6b77", "#4f8992", "#7da5aa", "#d39a35", "#b07a24", "#586a72"];
 
 export function ResultStep({ state, assessment, onToggleVeto, onPrevious, onRestart, onToast }: Props) {
-  const [shareMode, setShareMode] = useState<ShareMode | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   const ready = assessment.status === "ready" && assessment.total !== null && assessment.tier !== null;
   const tier = assessment.tier ? TIER_META[assessment.tier] : null;
   const missingItems = assessment.results.filter((item) => item.score === null);
@@ -112,17 +112,13 @@ export function ResultStep({ state, assessment, onToggleVeto, onPrevious, onRest
           {/* 分享位于总分之后，进入结果页不用滚到底部 */}
           <section className="result-share-strip" aria-labelledby="quick-share-title">
             <div className="result-share-copy">
-              <h3 id="quick-share-title">把这份结果保存下来，或发给信任的人</h3>
-              <p>图片适合微信和朋友圈；链接可以打开完整报告并还原当前答案。</p>
+              <h3 id="quick-share-title">生成属于你的结果图片</h3>
+              <p>图片包含你的总分、结论、优先诊断、一票否决风险，以及可扫码访问网站的二维码。</p>
             </div>
             <div className="result-share-buttons">
-              <button className="signal-button" type="button" onClick={() => setShareMode("image")}>
+              <button className="signal-button" type="button" onClick={() => setShareOpen(true)}>
                 <span className="share-glyph image" aria-hidden="true">▧</span>
                 生成分享图片
-              </button>
-              <button className="outline-button" type="button" onClick={() => setShareMode("link")}>
-                <span className="share-glyph" aria-hidden="true">↗</span>
-                复制分享链接
               </button>
             </div>
           </section>
@@ -254,15 +250,14 @@ export function ResultStep({ state, assessment, onToggleVeto, onPrevious, onRest
           </div>
         </section>
 
-        <p className="result-disclaimer"><LockIcon /> 数据只保存在当前浏览器与分享链接中。本工具不替代医疗、法律或职业咨询。</p>
+        <p className="result-disclaimer"><LockIcon /> 填写数据只保存在当前浏览器；分享图片由本机生成。本工具不替代医疗、法律或职业咨询。</p>
       </div>
 
       <ShareDialog
-        open={shareMode !== null}
-        initialMode={shareMode ?? "image"}
+        open={shareOpen}
         state={state}
         assessment={assessment}
-        onClose={() => setShareMode(null)}
+        onClose={() => setShareOpen(false)}
         onToast={onToast}
       />
     </section>

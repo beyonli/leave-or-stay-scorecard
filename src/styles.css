@@ -1121,6 +1121,32 @@ svg {
   font-size: 9px;
 }
 
+.poster-qr {
+  position: absolute;
+  right: 28px;
+  bottom: 50px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  width: 58px;
+  height: 58px;
+  padding: 6px;
+  background: #fff;
+  border-radius: 5px;
+}
+
+.poster-qr i {
+  display: block;
+  border: 3px solid var(--ink);
+  background: radial-gradient(circle, var(--ink) 0 28%, transparent 30%);
+}
+
+.poster-qr span {
+  position: absolute;
+  inset: 21px;
+  background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / 6px 6px;
+}
+
 .home-final {
   padding: clamp(78px, 9vw, 125px) 0 27px;
   color: #f4f8f7;
@@ -3101,6 +3127,24 @@ svg {
   border-radius: 8px;
 }
 
+.share-qr-note {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  color: var(--ink-2);
+  background: #e7eff1;
+  border-radius: 9px;
+  font-size: 10px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.share-qr-note strong {
+  color: var(--ink);
+  font-family: var(--number);
+  font-weight: 750;
+  word-break: break-all;
+}
+
 /* Toast, dock, modal */
 .toast {
   position: fixed;
@@ -3607,7 +3651,7 @@ svg {
 
   .result-share-buttons {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr;
   }
 
   .result-share-buttons button {

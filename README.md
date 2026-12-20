@@ -1,10 +1,12 @@
 # 要不要离职 · 工作量化打分器
 
-一个纯前端、可静态部署的工作去留评估工具。用户先在产品首页了解评分方式，再设置 9 个维度的重要性与顺序，按最近半年的真实情况填写输入项；系统根据集中配置的规则自动换算 0–10 分、生成中文理由、计算加权总分，并输出低分诊断、一票否决风险、分享链接和分享卡片。
+一个纯前端、可静态部署的工作去留评估工具。用户先在产品首页了解评分方式，再设置 9 个维度的重要性与顺序，按最近半年的真实情况填写输入项；系统根据集中配置的规则自动换算 0–10 分、生成中文理由、计算加权总分，并输出低分诊断、一票否决风险和只包含本人结果摘要的分享图片。
 
 所有计算与图片生成都在浏览器本地完成，不上传、不追踪，也不需要后端。
 
 线上地址：<https://beyonli.github.io/leave-or-stay-scorecard/>
+
+同名微信小程序接入工程位于 [`miniprogram/`](miniprogram/README.md)。
 
 ## 技术栈
 
@@ -66,6 +68,13 @@ npm run preview    # 本地预览生产构建
 │     ├─ QuestionsStep.tsx
 │     ├─ ResultStep.tsx
 │     └─ ShareDialog.tsx
+├─ miniprogram
+│  ├─ project.config.json
+│  ├─ app.json
+│  ├─ config.ts
+│  ├─ pages/home/*
+│  ├─ pages/webview/*
+│  └─ README.md
 └─ README.md
 ```
 
@@ -89,33 +98,51 @@ npm run preview    # 本地预览生产构建
 
 - 当前填写状态保存在浏览器 `localStorage` 的 `leave-or-stay-scorecard:v1:state` 键中。
 - 根地址始终先展示独立产品首页，流程使用无需服务端重写的 Hash 路由：`#/weights`、`#/questions`、`#/result`。
-- 分享链接把 `{ v, order, weights, answers, vetoes }` 序列化为 JSON，再做 UTF-8 base64url 编码并放入 `?d=...`。
-- 打开分享链接时，页面会先完整校验版本、维度、权重、答案范围与复选框 ID；合法数据会覆盖当前状态并写入本地，损坏数据不会破坏已有内容。
-- 分享卡片直接在 Canvas 2D 中绘制为 1080 × 1440 PNG，不请求任何远程资源。
-- 结果页总分下方直接提供“生成分享图片”和“复制分享链接”；图片弹窗打开后自动生成 PNG data URL 预览。
+- 结果页只提供“生成分享图片”，不再生成或接受可还原答卷的结果链接；旧 `?d=...` 地址不会展示任何人的答卷。
+- 分享卡片直接在 Canvas 2D 中绘制为 1080 × 1440 PNG，严格使用当前用户的权重、答案、总分、结论、低分诊断与一票否决，不请求远程图片。
+- 图片包含官网地址与小程序入口二维码；二维码由 `qrcode` 在浏览器本地生成并绘制。配置微信官方 URL Link 后，微信扫码会直接打开“要不要离职”小程序；尚未配置时回退到官网首页。
+- 图片弹窗打开后自动生成 PNG data URL 预览。
 - 在微信内生成卡片后会显示“长按图片保存”；其他浏览器提供“下载 PNG”，支持 Web Share Level 2 的移动端还会显示“系统分享图片”。
-- 链接弹窗始终展示只读完整 URL。自动复制被浏览器拦截时，链接会自动全选并提示手动复制；支持系统分享的浏览器可调用“系统分享链接”。
-- 分享链接会包含完整填写内容，请只发送给信任的人。
 
-### 配置卡片上的站点短链文本
+### 配置二维码与官网地址
 
-构建前可设置 `VITE_SHARE_SHORT_URL`。它只作为文本显示在分享卡片底部，不会发起网络请求：
+构建前可设置：
+
+- `VITE_PUBLIC_SITE_URL`：分享卡片底部显示的官网地址。
+- `VITE_MINIPROGRAM_URL_LINK`：微信官方 URL Link（通常为 `https://wxaurl.cn/...`）。配置后，二维码会编码该链接，微信扫码直接打开“要不要离职”小程序；未配置时二维码回退到官网。
+
+例如：
 
 ```bash
 # macOS / Linux
-VITE_SHARE_SHORT_URL="leave.example.com" npm run build
+VITE_PUBLIC_SITE_URL="https://leave.example.com/" \
+VITE_MINIPROGRAM_URL_LINK="https://wxaurl.cn/xxxxxxxx" \
+npm run build
 
 # Windows PowerShell
-$env:VITE_SHARE_SHORT_URL="leave.example.com"; npm run build
+$env:VITE_PUBLIC_SITE_URL="https://leave.example.com/"
+$env:VITE_MINIPROGRAM_URL_LINK="https://wxaurl.cn/xxxxxxxx"
+npm run build
 ```
 
-也可以在项目根目录创建 `.env.production`：
+小程序发布后，可运行脚本直接生成 URL Link 并写入 `.env.production`：
+
+```powershell
+$env:WECHAT_APP_ID="你的小程序 AppID"
+$env:WECHAT_APP_SECRET="你的小程序 AppSecret"
+npm run miniprogram:link
+```
+
+脚本只把 `VITE_MINIPROGRAM_URL_LINK` 写入 `.env.production`，不会保存 AppSecret。随后重新构建并部署即可。
 
 ```dotenv
-VITE_SHARE_SHORT_URL=leave.example.com
+VITE_PUBLIC_SITE_URL=https://leave.example.com/
+VITE_MINIPROGRAM_URL_LINK=https://wxaurl.cn/xxxxxxxx
 ```
 
-未配置时，HTTP(S) 部署会自动显示当前域名与部署路径（例如 `beyonli.github.io/leave-or-stay-scorecard`）；本地开发显示本地地址。
+`VITE_PUBLIC_SITE_URL` 未配置时，HTTP(S) 部署会自动使用当前域名与部署路径；纯静态离线构建默认回退到 `https://beyonli.github.io/leave-or-stay-scorecard/`。
+
+微信 URL Link 只能通过已发布的小程序与官方接口生成；个人主体、未发布小程序或未开通对应能力时可能无法生成，以微信公众平台规则为准。
 
 ## 部署
 
@@ -127,7 +154,7 @@ VITE_SHARE_SHORT_URL=leave.example.com
 2. 在 Vercel 选择 **Add New → Project** 并导入仓库。
 3. Framework Preset 选择 **Vite**。
 4. Build Command 使用 `npm run build`，Output Directory 使用 `dist`。
-5. 如需自定义卡片短链文本，在 Project Settings → Environment Variables 添加 `VITE_SHARE_SHORT_URL`。
+5. 如需自定义二维码与卡片官网地址，在 Project Settings → Environment Variables 添加 `VITE_PUBLIC_SITE_URL`。
 6. 点击 Deploy。之后每次推送都会自动重新构建。
 
 也可以使用 Vercel CLI：在项目目录执行 `npx vercel`，首次部署按提示选择默认 Vite 配置即可。
@@ -139,7 +166,7 @@ VITE_SHARE_SHORT_URL=leave.example.com
 1. 推送仓库并在 Netlify 选择 **Add new site → Import an existing project**。
 2. Build command 填 `npm run build`。
 3. Publish directory 填 `dist`。
-4. 可选：在 Site configuration → Environment variables 添加 `VITE_SHARE_SHORT_URL`。
+4. 可选：在 Site configuration → Environment variables 添加 `VITE_PUBLIC_SITE_URL`。
 5. 点击 Deploy。
 
 **手动拖拽：**
@@ -191,7 +218,8 @@ jobs:
       - run: pnpm run test
       - run: pnpm run build
         env:
-          VITE_SHARE_SHORT_URL: ${{ vars.VITE_SHARE_SHORT_URL }}
+          VITE_PUBLIC_SITE_URL: ${{ vars.VITE_PUBLIC_SITE_URL }}
+          VITE_MINIPROGRAM_URL_LINK: ${{ vars.VITE_MINIPROGRAM_URL_LINK }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -209,7 +237,7 @@ jobs:
         uses: actions/deploy-pages@v4
 ```
 
-4. 在仓库 **Settings → Secrets and variables → Actions → Variables** 可添加 `VITE_SHARE_SHORT_URL`。
+4. 在仓库 **Settings → Secrets and variables → Actions → Variables** 可添加 `VITE_PUBLIC_SITE_URL` 与 `VITE_MINIPROGRAM_URL_LINK`。
 5. 推送到 `main` 后等待 Actions 完成，站点会发布在 `https://<用户名>.github.io/<仓库名>/`。相对 `base` 已适配项目子路径。
 
 如果不使用 Actions，也可以本地运行 `npm run build`，再借助 `gh-pages` 等工具把 `dist` 发布到 `gh-pages` 分支；此时不要把 `node_modules` 或源码目录当作发布目录。
@@ -224,8 +252,8 @@ jobs:
 - 最大余数权重、加权总分、改变权重导致总分变化、零权重状态
 - 39.9 / 40.0、59.9 / 60.0、79.9 / 80.0 等阈值
 - 低分诊断并集、拖拽顺序、零权重维度与一票否决优先级
-- 分享状态往返、URL 生成、非法载荷拒绝和日期格式
-- Hash 路由、未知路由回退、续评位置判断与 PNG data URL 转换
+- 本地存储载荷往返与非法数据拒绝
+- Hash 路由、未知路由回退、续评位置判断、PNG data URL 转换与默认官网地址
 
 提交或部署前建议依次运行：
 
@@ -242,7 +270,8 @@ npm run build
 - 修改重要性后归一化百分比与总分同步变化
 - 修改任一维度输入后，该维度得分、中文理由和总结果实时变化
 - 勾选一票否决后结果顶部立即显示红色警告，总分不变
-- 刷新页面后数据恢复；在新会话打开分享链接可还原完整结果
+- 刷新页面后本地数据恢复；旧 `?d=...` 地址不会还原或展示任何人的答卷
 - 生成卡片尺寸为 1080 × 1440，自动预览并使用 PNG data URL，可下载 PNG
-- 剪贴板被拒绝时链接仍可见、全选并可手动复制
+- 图片使用当前用户的权重、答案、总分和诊断，并包含官网地址与入口二维码；不同答案生成不同图片
+- 配置 `VITE_MINIPROGRAM_URL_LINK` 后二维码指向微信小程序 URL Link，未配置时回退官网
 - 390px 与 320px 手机宽度无横向溢出，手机结果页首屏可见分享入口，微信内显示长按保存提示
