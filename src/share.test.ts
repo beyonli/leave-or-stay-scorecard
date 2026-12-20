@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createInitialState, type AppState } from "./questions";
 import {
   buildShareUrl,
+  dataUrlToBlob,
   decodeState,
   encodeState,
   formatCardDate,
@@ -64,5 +65,14 @@ describe("分享载荷与 URL", () => {
 
   it("生成日期固定为本地年月日文本", () => {
     expect(formatCardDate(new Date(2026, 11, 20, 15, 30))).toBe("2026.12.20");
+  });
+
+  it("PNG data URL 可转回同内容 Blob，并在非法输入时报错", async () => {
+    const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const base64 = btoa(String.fromCharCode(...bytes));
+    const blob = dataUrlToBlob(`data:image/png;base64,${base64}`);
+    expect(blob.type).toBe("image/png");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+    expect(() => dataUrlToBlob("data:text/plain;base64,SGk=")).toThrow("invalid-png-data");
   });
 });

@@ -55,23 +55,22 @@ export function ImportanceStep({ order, weights, assessment, onWeightChange, onM
   };
 
   return (
-    <section className="step-panel" aria-labelledby="importance-title">
-      <div className="section-heading">
+    <section className="step-panel weight-panel" aria-labelledby="importance-title">
+      <div className="tool-section-heading">
         <div>
-          <span className="eyebrow">STEP 01 / 定权重</span>
-          <h2 id="importance-title">先决定：什么对你最重要</h2>
-          <p>拖动左侧手柄调整顺序；顺序决定结果展示和低分诊断的优先级。每个维度的重要性等级就是它的原始权重。</p>
+          <h2 id="importance-title">排列重要性</h2>
+          <p>拖动左侧手柄调整顺序，再选择每个维度的重要性。顺序决定低分诊断的先后，等级决定它占总分的权重。</p>
         </div>
-        <div className="weight-summary" aria-live="polite">
-          <span>当前总权重</span>
+        <div className="weight-total-lockup" aria-live="polite">
+          <span>总权重</span>
           <strong>{assessment.totalWeight}</strong>
         </div>
       </div>
 
       {assessment.totalWeight === 0 && (
         <div className="inline-alert warning" role="alert">
-          <strong>还没有有效权重</strong>
-          <span>请至少给一个维度选择“一般”或更高的重要性，系统才能计算属于你的总分。</span>
+          <strong>至少需要一个非零重要性</strong>
+          <span>请把任意一个维度调到“一般”或更高，系统才能计算加权总分。</span>
         </div>
       )}
 
@@ -108,10 +107,6 @@ export function ImportanceStep({ order, weights, assessment, onWeightChange, onM
               >
                 <span aria-hidden="true">⠿</span>
               </button>
-
-              <span className="row-index" aria-hidden="true">
-                {String(index + 1).padStart(2, "0")}
-              </span>
 
               <div className="row-title">
                 <h3>{meta.name}</h3>
@@ -162,8 +157,8 @@ export function ImportanceStep({ order, weights, assessment, onWeightChange, onM
       </div>
 
       <div className="step-actions end">
-        <button className="primary-button" type="button" onClick={onNext}>
-          填写现状
+        <button className="signal-button" type="button" onClick={onNext}>
+          下一步：填写现状
           <span aria-hidden="true">→</span>
         </button>
       </div>

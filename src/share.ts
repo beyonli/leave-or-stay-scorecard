@@ -161,30 +161,35 @@ export function clearStoredState(): void {
 }
 
 export async function copyText(text: string): Promise<boolean> {
+  let legacyCopied = false;
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    textarea.style.top = "0";
+    textarea.style.fontSize = "16px";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    legacyCopied = document.execCommand("copy");
+    textarea.remove();
+  } catch {
+    legacyCopied = false;
+  }
+
+  if (legacyCopied) return true;
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
       return true;
     }
   } catch {
-    // 继续尝试兼容旧浏览器和微信 WebView 的回退方案。
+    // 页面会同时展示可选中的完整链接，允许用户手动复制。
   }
-  try {
-    const textarea = document.createElement("textarea");
-    textarea.value = text;
-    textarea.setAttribute("readonly", "");
-    textarea.style.position = "fixed";
-    textarea.style.top = "-9999px";
-    textarea.style.opacity = "0";
-    document.body.appendChild(textarea);
-    textarea.select();
-    textarea.setSelectionRange(0, text.length);
-    const copied = document.execCommand("copy");
-    textarea.remove();
-    return copied;
-  } catch {
-    return false;
-  }
+  return false;
 }
 
 export function isWeChatBrowser(userAgent = navigator.userAgent): boolean {
@@ -195,7 +200,10 @@ export function getShareShortLabel(): string {
   const configured = import.meta.env.VITE_SHARE_SHORT_URL?.trim();
   if (configured) return configured.replace(/^https?:\/\//i, "").replace(/\/$/, "");
   if (typeof window !== "undefined" && /^https?:$/.test(window.location.protocol)) {
-    return window.location.host;
+    const pathname = window.location.pathname
+      .replace(/\/index\.html$/i, "")
+      .replace(/\/+$/, "");
+    return `${window.location.host}${pathname === "/" ? "" : pathname}`;
   }
   return "要不要离职 · 工作量化打分器";
 }
@@ -256,7 +264,7 @@ export interface ShareCardInput {
   shortLabel?: string;
 }
 
-export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput): void {
+function drawLegacyShareCard(canvas: HTMLCanvasElement, input: ShareCardInput): void {
   const { state, assessment, generatedAt = new Date(), shortLabel = getShareShortLabel() } = input;
   if (assessment.status !== "ready" || assessment.total === null || assessment.tier === null) {
     throw new Error("result-not-ready");
@@ -496,4 +504,316 @@ export async function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> 
       reject(error);
     }
   });
+}
+
+export interface ShareImageResult {
+  dataUrl: string;
+  blob: Blob;
+  file: File;
+  width: number;
+  height: number;
+  fileName: string;
+}
+
+export function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, payload] = dataUrl.split(",");
+  if (!header?.includes("image/png") || !payload) throw new Error("invalid-png-data");
+  const binary = atob(payload);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return new Blob([bytes], { type: "image/png" });
+}
+
+export function drawShareCard(canvas: HTMLCanvasElement, input: ShareCardInput): void {
+  const { state, assessment, generatedAt = new Date(), shortLabel = getShareShortLabel() } = input;
+  if (assessment.status !== "ready" || assessment.total === null || assessment.tier === null) {
+    throw new Error("result-not-ready");
+  }
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("canvas-unavailable");
+
+  const W = 1080;
+  const H = 1440;
+  canvas.width = W;
+  canvas.height = H;
+  const tier = TIER_META[assessment.tier];
+  const sans = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+  const number = '"Bahnschrift", "DIN Alternate", "Arial Narrow", sans-serif';
+
+  context.fillStyle = "#e5ecef";
+  context.fillRect(0, 0, W, H);
+
+  // 深墨色结论区
+  context.fillStyle = "#10242b";
+  context.fillRect(0, 0, W, 640);
+  context.fillStyle = "#ff603d";
+  roundRectPath(context, 72, 62, 15, 54, 7);
+  context.fill();
+  context.fillStyle = "#f7faf9";
+  context.font = `800 24px ${sans}`;
+  context.fillText("要不要离职 · 工作量化打分器", 108, 86);
+  context.textAlign = "right";
+  context.fillStyle = "rgba(239,246,245,0.58)";
+  context.font = `600 19px ${sans}`;
+  context.fillText("去留决策参考", 1008, 84);
+  context.textAlign = "left";
+
+  context.fillStyle = "#f5f8f7";
+  context.font = `800 68px ${sans}`;
+  context.fillText("这份工作，还值得继续吗？", 72, 178);
+
+  context.fillStyle = "#ff603d";
+  context.font = `700 21px ${sans}`;
+  context.fillText("加权总分 / 100", 76, 250);
+  context.fillStyle = "#ffffff";
+  context.font = `850 142px ${number}`;
+  context.fillText(assessment.total.toFixed(1), 70, 390);
+
+  context.fillStyle = "rgba(239,246,245,0.13)";
+  roundRectPath(context, 494, 226, 2, 194, 1);
+  context.fill();
+  context.fillStyle = "rgba(239,246,245,0.62)";
+  context.font = `700 21px ${sans}`;
+  context.fillText("判定结论", 534, 258);
+  context.fillStyle = tier.color;
+  context.font = `850 72px ${sans}`;
+  context.fillText(tier.label, 530, 344);
+  context.fillStyle = "rgba(239,246,245,0.82)";
+  context.font = `500 25px ${sans}`;
+  drawWrappedText(context, tier.summary, 534, 394, 462, 38, 3);
+
+  // 四档标尺
+  const scaleX = 72;
+  const scaleY = 548;
+  const scaleW = 936;
+  const segments = [
+    { ratio: 0.4, color: "#c24b44" },
+    { ratio: 0.2, color: "#d67a3f" },
+    { ratio: 0.2, color: "#d4a93f" },
+    { ratio: 0.2, color: "#4b9876" }
+  ];
+  let segmentX = scaleX;
+  segments.forEach((segment) => {
+    const width = scaleW * segment.ratio - 5;
+    context.fillStyle = segment.color;
+    context.globalAlpha = 0.42;
+    roundRectPath(context, segmentX, scaleY, width, 10, 5);
+    context.fill();
+    segmentX += scaleW * segment.ratio;
+  });
+  context.globalAlpha = 1;
+  const markerX = scaleX + Math.max(0, Math.min(100, assessment.total)) * (scaleW / 100);
+  context.fillStyle = "#ffffff";
+  context.beginPath();
+  context.arc(markerX, scaleY + 5, 11, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#ff603d";
+  context.beginPath();
+  context.arc(markerX, scaleY + 5, 6, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "rgba(239,246,245,0.56)";
+  context.font = `600 17px ${sans}`;
+  context.fillText("0 立刻离职", 72, 592);
+  context.textAlign = "center";
+  context.fillText("40 计划离职", 418, 592);
+  context.fillText("60 观察留存", 626, 592);
+  context.textAlign = "right";
+  context.fillText("80–100 坚决留存", 1008, 592);
+  context.textAlign = "left";
+
+  // 三项重点
+  context.fillStyle = "#10242b";
+  context.font = `850 34px ${sans}`;
+  context.fillText("最该先处理的 3 件事", 72, 704);
+  context.fillStyle = "#6c7c82";
+  context.font = `600 19px ${sans}`;
+  context.textAlign = "right";
+  context.fillText("按你设定的重要性顺序", 1008, 701);
+  context.textAlign = "left";
+
+  const topThree = assessment.diagnosis.slice(0, 3);
+  for (let index = 0; index < 3; index += 1) {
+    const y = 742 + index * 110;
+    const item = topThree[index];
+    context.fillStyle = "#fbfdfd";
+    roundRectPath(context, 72, y, 936, 92, 22);
+    context.fill();
+    context.strokeStyle = "#cbd7db";
+    context.lineWidth = 1.5;
+    context.stroke();
+
+    if (!item) {
+      context.fillStyle = "#728188";
+      context.font = `600 24px ${sans}`;
+      context.fillText("暂无更多重点维度", 104, y + 56);
+      continue;
+    }
+
+    context.fillStyle = index === 0 ? "#ff603d" : "#10242b";
+    roundRectPath(context, 94, y + 18, 54, 54, 16);
+    context.fill();
+    context.fillStyle = "#ffffff";
+    context.font = `800 22px ${number}`;
+    context.textAlign = "center";
+    context.fillText(String(index + 1), 121, y + 54);
+    context.textAlign = "left";
+
+    context.fillStyle = "#10242b";
+    context.font = `800 28px ${sans}`;
+    context.fillText(item.name, 172, y + 42);
+    const tagText = item.tags.includes("low-score") ? "得分偏低" : "加权贡献靠后";
+    context.fillStyle = "#6c7c82";
+    context.font = `600 19px ${sans}`;
+    context.fillText(`${tagText} · 重要性 ${item.weight}/4`, 172, y + 70);
+
+    const barX = 606;
+    const barY = y + 65;
+    context.fillStyle = "#dfe7e9";
+    roundRectPath(context, barX, barY, 196, 9, 5);
+    context.fill();
+    context.fillStyle = item.score <= 4 ? "#bd3c36" : "#ff603d";
+    roundRectPath(context, barX, barY, Math.max(8, (196 * item.score) / 10), 9, 5);
+    context.fill();
+
+    context.textAlign = "right";
+    context.fillStyle = item.score <= 4 ? "#b3322c" : "#10242b";
+    context.font = `850 39px ${number}`;
+    context.fillText(`${item.score} / 10`, 976, y + 53);
+    context.fillStyle = "#6c7c82";
+    context.font = `650 17px ${sans}`;
+    context.fillText(`加权贡献 ${item.contribution.toFixed(1)} 分`, 976, y + 77);
+    context.textAlign = "left";
+  }
+
+  // 风险与收尾
+  const riskY = 1094;
+  const riskH = state.vetoes.length === 0 ? 176 : state.vetoes.length <= 2 ? 220 : 248;
+  if (state.vetoes.length > 0) {
+    context.fillStyle = "#fff0ee";
+    roundRectPath(context, 72, riskY, 936, riskH, 26);
+    context.fill();
+    context.strokeStyle = "#e2aaa5";
+    context.lineWidth = 2;
+    context.stroke();
+    context.fillStyle = "#b5322c";
+    context.fillRect(72, riskY, 13, riskH);
+    context.fillStyle = "#a42520";
+    context.font = `850 29px ${sans}`;
+    context.fillText("⚠ 一票否决风险", 108, riskY + 48);
+    context.fillStyle = "#7e4641";
+    context.font = `600 20px ${sans}`;
+    context.fillText("无论总分多少，这些风险都应优先处理", 108, riskY + 79);
+    let cursorY = riskY + 111;
+    for (const vetoId of state.vetoes.slice(0, 4)) {
+      const item = VETO_ITEMS.find((candidate) => candidate.id === vetoId);
+      if (!item) continue;
+      const linesBefore = cursorY;
+      context.fillStyle = "#b5322c";
+      context.beginPath();
+      context.arc(119, cursorY - 7, 4, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = "#682f2b";
+      context.font = `650 20px ${sans}`;
+      cursorY = drawWrappedText(context, item.text, 138, cursorY, 820, 27, 1) + 10;
+      if (cursorY - linesBefore > 45) cursorY = linesBefore + 37;
+    }
+  } else {
+    context.fillStyle = "#dcece5";
+    roundRectPath(context, 72, riskY, 936, riskH, 26);
+    context.fill();
+    context.fillStyle = "#1f6a50";
+    context.font = `850 29px ${sans}`;
+    context.fillText("未触发一票否决风险", 108, riskY + 50);
+    context.fillStyle = "#405d54";
+    context.font = `550 23px ${sans}`;
+    drawWrappedText(
+      context,
+      "这是一份决策参考，不代表完美工作。请继续观察身心状态、劳动权益与真实获得感。",
+      108,
+      riskY + 96,
+      806,
+      35,
+      2
+    );
+  }
+
+  context.strokeStyle = "#bccbd0";
+  context.lineWidth = 1;
+  context.beginPath();
+  context.moveTo(72, 1352);
+  context.lineTo(1008, 1352);
+  context.stroke();
+  context.fillStyle = "#66777d";
+  context.font = `650 18px ${sans}`;
+  context.fillText(`生成日期 ${formatCardDate(generatedAt)}`, 72, 1388);
+  context.textAlign = "right";
+  context.fillText(shortLabel, 1008, 1388);
+  context.fillStyle = "#839196";
+  context.font = `550 16px ${sans}`;
+  context.textAlign = "left";
+  context.fillText("所有计算仅在浏览器本地完成 · 不上传个人数据", 72, 1420);
+  context.textAlign = "right";
+  context.fillText("不替代医疗、法律或职业咨询", 1008, 1420);
+  context.textAlign = "left";
+}
+
+export async function createShareCardImage(input: ShareCardInput): Promise<ShareImageResult> {
+  const canvas = document.createElement("canvas");
+  drawShareCard(canvas, input);
+  let dataUrl = "";
+  try {
+    dataUrl = canvas.toDataURL("image/png");
+  } catch {
+    throw new Error("png-data-export-failed");
+  }
+  if (!dataUrl.startsWith("data:image/png;base64,") || dataUrl.length < 5000) {
+    throw new Error("png-data-empty");
+  }
+  const blob = dataUrlToBlob(dataUrl);
+  const date = formatCardDate(input.generatedAt);
+  const fileName = `要不要离职-${input.assessment.total?.toFixed(1) ?? "结果"}-${date}.png`;
+  const file = new File([blob], fileName, { type: "image/png" });
+  return { dataUrl, blob, file, width: canvas.width, height: canvas.height, fileName };
+}
+
+export function downloadBlob(blob: Blob, fileName: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+export function canShareFiles(file: File): boolean {
+  return Boolean(
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function" &&
+    navigator.canShare({ files: [file] })
+  );
+}
+
+export async function shareImageFile(file: File, title: string, text: string): Promise<boolean> {
+  if (!canShareFiles(file)) return false;
+  try {
+    await navigator.share({ files: [file], title, text });
+    return true;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return false;
+    throw error;
+  }
+}
+
+export async function shareLinkNative(url: string, title: string, text: string): Promise<boolean> {
+  if (typeof navigator.share !== "function") return false;
+  try {
+    await navigator.share({ url, title, text });
+    return true;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") return false;
+    throw error;
+  }
 }

@@ -115,24 +115,20 @@ export function QuestionsStep({ assessment, answers, onAnswer, onPrevious, onNex
   };
 
   return (
-    <section className="step-panel" aria-labelledby="questions-title">
-      <div className="section-heading">
+    <section className="step-panel question-panel" aria-labelledby="questions-title">
+      <div className="tool-section-heading">
         <div>
-          <span className="eyebrow">STEP 02 / 填现状</span>
-          <h2 id="questions-title">按最近半年的真实情况填写</h2>
-          <p>每一项只记录事实。填写完整后，系统会自动换算 0–10 分并说明加减分依据，你不需要凭感觉打总分。</p>
+          <h2 id="questions-title">按最近半年填写</h2>
+          <p>展开一个维度，按事实选择或填写。每项完整后立即得到 0–10 分和中文理由，不能手工修改分数。</p>
         </div>
-        <div className="completion-summary" aria-live="polite">
+        <div className="question-progress-lockup" aria-live="polite">
           <span>已完成</span>
-          <strong>{assessment.completedCount} / 9</strong>
-          <div className="mini-progress" aria-hidden="true">
-            <span style={{ width: `${(assessment.completedCount / 9) * 100}%` }} />
-          </div>
+          <strong>{assessment.completedCount}<small>/9</small></strong>
         </div>
       </div>
 
       <div className="question-list">
-        {assessment.results.map((result, index) => {
+        {assessment.results.map((result) => {
           const meta = DIMENSION_METAS[result.id];
           const open = openIds.has(result.id);
           const answerRecord = answers[result.id];
@@ -145,9 +141,6 @@ export function QuestionsStep({ assessment, answers, onAnswer, onPrevious, onNex
                 aria-controls={`question-body-${result.id}`}
                 onClick={() => toggle(result.id)}
               >
-                <span className="row-index" aria-hidden="true">
-                  {String(index + 1).padStart(2, "0")}
-                </span>
                 <span className="question-title">
                   <strong>{meta.name}</strong>
                   <small>{meta.question}</small>
@@ -193,10 +186,10 @@ export function QuestionsStep({ assessment, answers, onAnswer, onPrevious, onNex
 
       <div className="step-actions between">
         <button className="text-button" type="button" onClick={onPrevious}>
-          <span aria-hidden="true">←</span> 返回调整权重
+          <span aria-hidden="true">←</span> 返回修改权重
         </button>
-        <button className="primary-button" type="button" onClick={onNext}>
-          {assessment.status === "ready" ? "查看完整结果" : "先看结果与缺项"}
+        <button className="signal-button" type="button" onClick={onNext}>
+          {assessment.status === "ready" ? "生成结果" : "查看缺项与进度"}
           <span aria-hidden="true">→</span>
         </button>
       </div>
